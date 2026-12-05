@@ -104,8 +104,8 @@ code{background:var(--ln);padding:1px 6px;border-radius:6px;word-break:break-all
 
   <div class="card"><h2>Back-up</h2>
     <button onclick="exp()">Exporteer data</button> <button onclick="$('#imp').click()">Importeer data</button>
-    <input id="imp" type="file" accept=".json" class="hide">
-    <p class="mu" style="margin:10px 0 0;font-size:13px">Je data staat alleen in deze browser. Maak af en toe een back-up.</p>
+    <input id="imp" type="file" accept=".json" multiple class="hide">
+    <p class="mu" style="margin:10px 0 0;font-size:13px">Je data staat alleen in deze browser. Importeren kan met je eigen back-up of met de bestanden Streaming_History_Audio_….json uit je Spotify-download (selecteer er meerdere tegelijk).</p>
   </div>
 
   <div class="card">
@@ -169,6 +169,7 @@ async function boot(){
   if(!LS.rt){ $('#login').classList.remove('hide'); return }
   $('#app').classList.remove('hide');
   const me=await api('/me'); if(me) $('#who').textContent='· '+(me.display_name||'');
+  try{H=JSON.parse(await idb('get')||'{}')}catch(e){}
   render(); syncRecent(); pollNow(); loadTop();
   setInterval(pollNow,5000); setInterval(syncRecent,30000); setInterval(tick,1000);
 }
@@ -177,7 +178,7 @@ async function syncRecent(){
   if(document.hidden) return;
   const d=await api('/me/player/recently-played?limit=50'); if(!d) return;
   d.items.forEach(i=>{const t=i.track; log[i.played_at]={n:t.name,a:t.artists.map(x=>x.name),d:t.duration_ms,b:t.album.name,x:t.explicit?1:0}});
-  LS.log=JSON.stringify(log); render();
+  LS.log=JSON.stringify(log); AC=null; render();
 }
 
 async function pollNow(){
@@ -202,20 +203,22 @@ function topN(map,n){return Object.entries(map).sort((a,b)=>b[1]-a[1]).slice(0,n
 function list(el,rows,unit){
   $(el).innerHTML=rows.length?rows.map((r,i)=>`<li class="r"><em>${i+1}</em><span>${esc(r[0])}${r[2]?` <small>${esc(r[2])}</small>`:''}</span><b class="n">${r[1]}${unit||''}</b></li>`).join(''):'<li class="mu">Nog geen data.</li>';
 }
-let per='all',q='',srt='p',pm='';
+let per='all',q='',srt='p',pm='',H={},AC=null;
+function A(){if(AC) return AC;const lk=Object.keys(log).sort()[0]||'9',m={};for(const k in H) if(k<lk) m[k]=H[k];Object.assign(m,log);return AC=m}
+const idb=(m,v)=>new Promise((res,rej)=>{const o=indexedDB.open('lw',1);o.onupgradeneeded=()=>o.result.createObjectStore('s');o.onerror=()=>rej(o.error);o.onsuccess=()=>{const t=o.result.transaction('s',m==='get'?'readonly':'readwrite'),st=t.objectStore('s'),r=m==='get'?st.get('hist'):st.put(v,'hist');t.oncomplete=()=>res(r.result);t.onerror=()=>rej(t.error)}});
 const DAYS=['ma','di','wo','do','vr','za','zo'],MN=['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
 const dk=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const fmt=ms=>{const m=Math.round(ms/60000);return m>=60?Math.floor(m/60)+'u '+m%60+'m':m+' min'};
 const mxi=a=>a.indexOf(Math.max(...a));
 function buildPer(){
-  const ms=[...new Set(Object.keys(log).map(k=>dk(new Date(k)).slice(0,7)))].sort().reverse();
+  const ms=[...new Set(Object.keys(A()).map(k=>dk(new Date(k)).slice(0,7)))].sort().reverse();
   if(ms.join()===pm) return; pm=ms.join();
   const o=[['all','Alles'],['1','Vandaag'],['7','Laatste 7 dagen'],['30','Laatste 30 dagen'],['m','Deze maand'],['y','Dit jaar']].concat(ms.map(m=>[m,MN[+m.slice(5)-1]+' '+m.slice(0,4)]));
   $('#per').innerHTML=o.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join(''); $('#per').value=per;
 }
 function rowsOf(){
   const now=new Date(),t0=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
-  return Object.entries(log).map(([k,v])=>({k,t:new Date(k),...v})).filter(r=>{
+  return Object.entries(A()).map(([k,v])=>({k,t:new Date(k),...v})).filter(r=>{
     const T=r.t.getTime(),d=dk(r.t);
     if(per==='1'&&T<t0) return false;
     if(per==='7'&&T<t0-6*864e5) return false;
@@ -241,9 +244,9 @@ function render(){
   buildPer();
   const rows=rowsOf(),n=rows.length,ms=rows.reduce((s,r)=>s+r.d,0);
   const days={},hrs=Array(24).fill(0),wk=Array(7).fill(0),arts=new Set(),trk=new Set(),alb=new Set();
-  let ex=0;
+  let ex=0,en=0;
   rows.forEach(r=>{const d=dk(r.t);(days[d]=days[d]||{c:0,ms:0}).c++;days[d].ms+=r.d;hrs[r.t.getHours()]++;wk[(r.t.getDay()+6)%7]++;
-    r.a.forEach(a=>arts.add(a));trk.add(r.n+r.a[0]);if(r.b)alb.add(r.b);ex+=r.x||0});
+    r.a.forEach(a=>arts.add(a));trk.add(r.n+r.a[0]);if(r.b)alb.add(r.b);if(r.x!==undefined){ex+=r.x;en++}});
   const dl=Object.keys(days).sort(),nd=dl.length;
   $('#kpis').innerHTML=[[n,'nummers'],[fmt(ms),'luistertijd'],[arts.size,'artiesten'],[trk.size,'unieke nummers'],[alb.size,'albums'],[nd,'actieve dagen']]
     .map(k=>`<div class="kpi"><b>${k[0]}</b><span class="mu">${k[1]}</span></div>`).join('');
@@ -254,7 +257,7 @@ function render(){
   const dd=dl.slice(-31);
   bars('#dy',dd.map(d=>Math.round(days[d].ms/60000)),dd);
   $('#d1').textContent=dd[0]||'';$('#d2').textContent=dd[dd.length-1]||'';
-  const ad=[...new Set(Object.keys(log).map(k=>dk(new Date(k))))].sort();
+  const ad=[...new Set(Object.keys(A()).map(k=>dk(new Date(k))))].sort();
   let best=0,run=0,prev=null;
   ad.forEach(d=>{run=prev&&(new Date(d)-new Date(prev))/864e5===1?run+1:1;best=Math.max(best,run);prev=d});
   const cur=(ad[ad.length-1]===dk(new Date())||ad[ad.length-1]===dk(new Date(Date.now()-864e5)))?run:0;
@@ -268,7 +271,7 @@ function render(){
     const lg=rows.reduce((a,r)=>r.d>a.d?r:a),sh=rows.reduce((a,r)=>r.d<a.d?r:a);
     const dp=[0,0,0,0];hrs.forEach((v,h)=>dp[h/6|0]+=v);
     const first=rows[0].k,prior=new Set();
-    Object.entries(log).forEach(([k,v])=>{if(k<first)v.a.forEach(x=>prior.add(x))});
+    Object.entries(A()).forEach(([k,v])=>{if(k<first)v.a.forEach(x=>prior.add(x))});
     const nw=[...arts].filter(x=>!prior.has(x)).length;
     F.push(['Gemiddeld per actieve dag',fmt(ms/nd)+' · '+(n/nd).toFixed(1)+' nummers'],
       ['Drukste dag',dm+' ('+fmt(days[dm].ms)+')'],
@@ -277,9 +280,9 @@ function render(){
       ['Favoriet dagdeel',['nacht','ochtend','middag','avond'][mxi(dp)]+' ('+Math.round(Math.max(...dp)/n*100)+'%)'],
       ['Langste luistersessie',fmt(sb)],
       ['Meest herhaald op één dag',rk[0].split('\u0001')[1]+' ('+rk[1]+'× op '+rk[0].split('\u0001')[0]+')'],
-      ['Langste nummer',lg.n+' ('+fmt(lg.d)+')'],['Kortste nummer',sh.n+' ('+fmt(sh.d)+')'],
+      ['Langste afspeling',lg.n+' ('+fmt(lg.d)+')'],['Kortste afspeling',sh.n+' ('+fmt(sh.d)+')'],
       ['Gemiddelde lengte',fmt(ms/n)],['Herhaalfactor',(n/trk.size).toFixed(1)+'× per nummer'],
-      ['Explicit nummers',Math.round(ex/n*100)+'%'],
+      ['Explicit nummers',en?Math.round(ex/en*100)+'%':'–'],
       ['Nieuwe artiesten in deze periode',prior.size?nw:'–']);
   }
   $('#facts').innerHTML=n?F.map(f=>`<div><small>${f[0]}</small><b>${esc(f[1])}</b></div>`).join(''):'<span class="mu">Nog geen data in deze selectie.</span>';
@@ -292,7 +295,22 @@ function exp(){
 $('#per').onchange=e=>{per=e.target.value;render()};
 $('#q').oninput=e=>{q=e.target.value.toLowerCase().trim();render()};
 $('#srt').onchange=e=>{srt=e.target.value;render()};
-$('#imp').onchange=async e=>{try{Object.assign(log,JSON.parse(await e.target.files[0].text()));LS.log=JSON.stringify(log);render()}catch(x){alert('Ongeldig bestand')}};
+$('#imp').onchange=async e=>{
+  let add=0,bad=0;
+  for(const f of e.target.files){
+    try{
+      const d=JSON.parse(await f.text());
+      if(Array.isArray(d)) d.forEach(r=>{
+        if(!r.master_metadata_track_name||!r.ts||r.ms_played<30000) return;
+        H[r.ts]={n:r.master_metadata_track_name,a:[r.master_metadata_album_artist_name||'?'],d:r.ms_played,b:r.master_metadata_album_album_name||''};add++});
+      else Object.entries(d).forEach(([k,v])=>{if(v&&v.n&&Array.isArray(v.a)){log[k]=v;add++}});
+    }catch(x){bad++}
+  }
+  AC=null;pm='';
+  try{await idb('put',JSON.stringify(H));LS.log=JSON.stringify(log)}catch(x){alert('Opslaan mislukt: is de browseropslag vol?')}
+  render();alert(add+' afspelingen geïmporteerd'+(bad?'; '+bad+' bestand(en) overgeslagen':''));
+  e.target.value='';
+};
 async function loadTop(){
   const [a,t]=await Promise.all([api(`/me/top/artists?limit=8&time_range=${trange}`),api(`/me/top/tracks?limit=8&time_range=${trange}`)]);
   list('#sa',a?a.items.map(x=>[x.name,'']):[],''); list('#st',t?t.items.map(x=>[x.name,'',x.artists[0].name]):[],'');
