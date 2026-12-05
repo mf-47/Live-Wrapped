@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live Wrapped</title>
+<style>
+:root{--bg:#0e0f11;--card:#181a1e;--tx:#f2f2f2;--mu:#8b9099;--ac:#1ed760;--ln:#262a30}
+@media (prefers-color-scheme:light){:root{--bg:#f4f5f7;--card:#fff;--tx:#14161a;--mu:#6b7280;--ac:#12a84a;--ln:#e3e5e9}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:980px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:22px;margin:0}h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mu);margin:0 0 12px}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;gap:10px}
+.live{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ac);margin-right:8px;animation:p 1.6s infinite}
+@keyframes p{50%{opacity:.25}}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:18px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.grid .card{margin:0}
+button,select,input{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--ln);border-radius:999px;padding:7px 14px;cursor:pointer}
+button.on,button.pri{background:var(--ac);color:#04140a;border-color:var(--ac);font-weight:600}
+input{border-radius:10px;width:100%;cursor:text}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.np{display:flex;gap:16px;align-items:center}
+.np img{width:84px;height:84px;border-radius:10px;object-fit:cover;background:var(--ln)}
+.np b{font-size:18px;display:block}
+.bar{height:5px;background:var(--ln);border-radius:9px;margin-top:10px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ac);width:0;transition:width 1s linear}
+.mu{color:var(--mu)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.kpi b{font-size:28px;display:block;color:var(--ac)}
+ol{margin:0;padding:0;list-style:none;counter-increment:x}
+li.r{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--ln)}
+li.r:first-child{border-top:0}
+li.r em{font-style:normal;color:var(--mu);width:20px}
+li.r span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+li.r small{color:var(--mu)}
+li.r .n{color:var(--ac);font-weight:600}
+.hrs{display:flex;align-items:flex-end;gap:3px;height:90px}
+.hrs div{flex:1;background:var(--ac);border-radius:3px 3px 0 0;min-height:2px;opacity:.85}
+.lab{display:flex;justify-content:space-between;font-size:11px;color:var(--mu);margin-top:4px}
+.hide{display:none}
+code{background:var(--ln);padding:1px 6px;border-radius:6px;word-break:break-all}
+</style>
+</head>
+<body>
+<main>
+<section id="login" class="card hide">
+  <h1>Live Wrapped</h1>
+  <p class="mu">Je luisterstatistieken, realtime bijgehouden. Eenmalig instellen:</p>
+  <div id="setup"><ol style="list-style:decimal;padding-left:20px;margin-bottom:14px">
+    <li>Maak een app op <code>developer.spotify.com/dashboard</code></li>
+    <li>Voeg deze Redirect URI toe: <code id="ru"></code></li>
+    <li>Plak hieronder je Client ID en klik op verbinden</li>
+  </ol>
+  <input id="cid" placeholder="Spotify Client ID" autocomplete="off"></div>
+  <p id="friend" class="mu hide">Klik hieronder en log in met Spotify. Je moet daarvoor eerst door de eigenaar van deze pagina zijn toegevoegd.</p>
+  <p><button class="pri" onclick="login()">Verbind met Spotify</button></p>
+  <p id="err" class="mu"></p>
+</section>
+
+<div id="app" class="hide">
+  <header>
+    <h1><span class="live"></span>Live Wrapped <span id="who" class="mu" style="font-size:14px;font-weight:400"></span></h1>
+    <button onclick="logout()">Ontkoppel</button>
+  </header>
+
+  <div class="card">
+    <h2>Nu aan het luisteren</h2>
+    <div id="np" class="mu">Er speelt momenteel niets.</div>
+  </div>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+      <h2 style="margin:0">Jouw live statistieken</h2>
+      <div class="tabs" id="rng">
+        <button data-r="1">Vandaag</button><button data-r="7">7 dagen</button><button data-r="0" class="on">Alles</button>
+      </div>
+    </div>
+    <div class="kpis" id="kpis"></div>
+  </div>
+
+  <div class="grid">
+    <div class="card"><h2>Top artiesten</h2><ol id="ta"></ol></div>
+    <div class="card"><h2>Top nummers</h2><ol id="tt"></ol></div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <h2>Luisteruren</h2>
+    <div class="hrs" id="hrs"></div>
+    <div class="lab"><span>0u</span><span>6u</span><span>12u</span><span>18u</span><span>23u</span></div>
+  </div>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+      <h2 style="margin:0">Spotify’s eigen top (klassiek Wrapped)</h2>
+      <div class="tabs" id="trng">
+        <button data-r="short_term" class="on">4 weken</button><button data-r="medium_term">6 maanden</button><button data-r="long_term">Ooit</button>
+      </div>
+    </div>
+    <div class="grid">
+      <ol id="sa"></ol><ol id="st"></ol>
+    </div>
+  </div>
+  <p class="mu" style="font-size:12px">Spotify geeft geen volledige geschiedenis vrij: de live statistieken worden opgebouwd vanaf het moment dat je koppelt en blijven opgeslagen in deze browser.</p>
+</div>
+</main>
+
+<script>
+const $=s=>document.querySelector(s), LS=localStorage;
+const DEFAULT_CID='89565341ea984ab38a4984054c69e5de';
+const SC='user-read-currently-playing user-read-recently-played user-top-read';
+const REDIR=location.origin+location.pathname;
+let log={}; try{log=JSON.parse(LS.log||'{}')}catch(e){}
+let range=0, trange='short_term', cur=null;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const rand=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'[x%62]).join('');
+
+async function login(){
+  const cid=DEFAULT_CID||$('#cid').value.trim(); if(!cid){$('#err').textContent='Vul eerst je Client ID in.';return}
+  LS.cid=cid; const v=rand(64); LS.ver=v;
+  const ch=b64(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));
+  location.href='https://accounts.spotify.com/authorize?'+new URLSearchParams({client_id:cid,response_type:'code',redirect_uri:REDIR,scope:SC,code_challenge_method:'S256',code_challenge:ch});
+}
+function logout(){['at','rt','exp','ver'].forEach(k=>LS.removeItem(k));location.reload()}
+
+async function tokenReq(body){
+  const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:LS.cid,...body})});
+  const d=await r.json(); if(!r.ok) throw new Error(d.error_description||d.error);
+  LS.at=d.access_token; LS.exp=Date.now()+d.expires_in*1000; if(d.refresh_token) LS.rt=d.refresh_token;
+}
+async function api(path){
+  if(Date.now()>LS.exp-60000) await tokenReq({grant_type:'refresh_token',refresh_token:LS.rt});
+  const r=await fetch('https://api.spotify.com/v1'+path,{headers:{Authorization:'Bearer '+LS.at}});
+  if(r.status===204||r.status===429) return null;
+  if(r.status===401){logout();return null}
+  if(!r.ok) return null;
+  return r.json();
+}
+
+async function boot(){
+  $('#ru').textContent=REDIR; $('#cid').value=LS.cid||'';
+  if(DEFAULT_CID){LS.cid=DEFAULT_CID;$('#setup').classList.add('hide');$('#friend').classList.remove('hide')}
+  const p=new URLSearchParams(location.search);
+  try{
+    if(p.get('code')){
+      await tokenReq({grant_type:'authorization_code',code:p.get('code'),redirect_uri:REDIR,code_verifier:LS.ver});
+      history.replaceState({},'',REDIR);
+    }
+  }catch(e){ history.replaceState({},'',REDIR); $('#login').classList.remove('hide'); $('#err').textContent='Inloggen mislukt: '+e.message; return }
+  if(!LS.rt){ $('#login').classList.remove('hide'); return }
+  $('#app').classList.remove('hide');
+  const me=await api('/me'); if(me) $('#who').textContent='· '+(me.display_name||'');
+  render(); syncRecent(); pollNow(); loadTop();
+  setInterval(pollNow,5000); setInterval(syncRecent,30000); setInterval(tick,1000);
+}
+
+async function syncRecent(){
+  if(document.hidden) return;
+  const d=await api('/me/player/recently-played?limit=50'); if(!d) return;
+  d.items.forEach(i=>{const t=i.track; log[i.played_at]={n:t.name,a:t.artists.map(x=>x.name),d:t.duration_ms}});
+  LS.log=JSON.stringify(log); render();
+}
+
+async function pollNow(){
+  if(document.hidden) return;
+  const d=await api('/me/player/currently-playing');
+  const old=cur&&cur.id;
+  if(!d||!d.item){cur=null;$('#np').innerHTML='<span class="mu">Er speelt momenteel niets.</span>';return}
+  const t=d.item;
+  cur={id:t.id,prog:d.progress_ms,dur:t.duration_ms,play:d.is_playing,at:Date.now()};
+  const img=(t.album&&t.album.images&&t.album.images[1]||{}).url||'';
+  $('#np').innerHTML=`<div class="np"><img src="${esc(img)}" alt=""><div style="flex:1;min-width:0"><b>${esc(t.name)}</b><span class="mu">${esc((t.artists||[]).map(a=>a.name).join(', '))}</span><div class="bar"><i id="pb"></i></div><small class="mu">${d.is_playing?'Speelt nu':'Gepauzeerd'}</small></div></div>`;
+  tick();
+  if(old&&old!==t.id) setTimeout(syncRecent,3000);
+}
+function tick(){
+  if(!cur) return;
+  const p=cur.play?Math.min(cur.dur,cur.prog+Date.now()-cur.at):cur.prog;
+  const b=$('#pb'); if(b) b.style.width=(p/cur.dur*100)+'%';
+}
+
+function topN(map,n){return Object.entries(map).sort((a,b)=>b[1]-a[1]).slice(0,n)}
+function list(el,rows,unit){
+  $(el).innerHTML=rows.length?rows.map((r,i)=>`<li class="r"><em>${i+1}</em><span>${esc(r[0])}${r[2]?` <small>${esc(r[2])}</small>`:''}</span><b class="n">${r[1]}${unit||''}</b></li>`).join(''):'<li class="mu">Nog geen data.</li>';
+}
+function render(){
+  const since=range?Date.now()-range*864e5:0;
+  const rows=Object.entries(log).filter(([k])=>new Date(k).getTime()>=since);
+  const art={},trk={},hrs=Array(24).fill(0),artSet=new Set(); let ms=0;
+  rows.forEach(([k,v])=>{
+    ms+=v.d; hrs[new Date(k).getHours()]++;
+    v.a.forEach(a=>{art[a]=(art[a]||0)+1;artSet.add(a)});
+    const key=v.n+'|'+v.a[0]; trk[key]=(trk[key]||0)+1;
+  });
+  $('#kpis').innerHTML=[[rows.length,'nummers'],[Math.round(ms/60000),'minuten'],[artSet.size,'artiesten'],[(ms/36e5).toFixed(1),'uur']].map(k=>`<div class="kpi"><b>${k[0]}</b><span class="mu">${k[1]}</span></div>`).join('');
+  list('#ta',topN(art,8).map(r=>[r[0],r[1]]),'×');
+  list('#tt',topN(trk,8).map(r=>{const [n,a]=r[0].split('|');return [n,r[1],a]}),'×');
+  const mx=Math.max(1,...hrs);
+  $('#hrs').innerHTML=hrs.map((h,i)=>`<div title="${i}u: ${h}" style="height:${h/mx*100}%"></div>`).join('');
+}
+async function loadTop(){
+  const [a,t]=await Promise.all([api(`/me/top/artists?limit=8&time_range=${trange}`),api(`/me/top/tracks?limit=8&time_range=${trange}`)]);
+  list('#sa',a?a.items.map(x=>[x.name,'']):[],''); list('#st',t?t.items.map(x=>[x.name,'',x.artists[0].name]):[],'');
+}
+function tabs(sel,fn){
+  $(sel).onclick=e=>{const b=e.target.closest('button'); if(!b) return;
+    $(sel).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); fn(b.dataset.r)};
+}
+tabs('#rng',r=>{range=+r;render()});
+tabs('#trng',r=>{trange=r;loadTop()});
+boot();
+</script>
+</body>
+</html>
